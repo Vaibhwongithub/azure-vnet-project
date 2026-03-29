@@ -1,0 +1,76 @@
+name: Validate ARM Template
+
+on:
+  push:
+    paths:
+      - 'arm-template.json'
+      - '.github/workflows/validate.yml'
+  pull_request:
+    paths:
+      - 'arm-template.json'
+
+jobs:
+  validate:
+    name: Validate ARM Template Syntax
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate ARM template JSON syntax
+        run: |
+          echo "Checking ARM template JSON validity..."
+          # Strip JS-style comments (// ...) before parsing
+          python3 -c "
+          import re, json, sys
+          with open('arm-template.json') as f:
+              content = f.read()
+          # Remove // comments
+          content = re.sub(r'//.*', '', content)
+          try:
+              json.loads(content)
+              print('JSON syntax: VALID')
+          except json.JSONDecodeError as e:
+              print(f'JSON syntax ERROR: {e}')
+              sys.exit(1)
+          "
+
+      - name: Check required ARM template fields
+        run: |
+          python3 -c "
+          import re, json
+          with open('arm-template.json') as f:
+              content = re.sub(r'//.*', '', f.read())
+          t = json.loads(content)
+          required = ['\$schema','contentVersion','resources']
+          for field in required:
+              assert field in t, f'Missing required field: {field}'
+              print(f'Field present: {field}')
+          resources = t['resources']
+          print(f'Resource count: {len(resources)}')
+          types = [r[\"type\"] for r in resources]
+          for rtype in types:
+              print(f'  - {rtype}')
+          print('All checks passed.')
+          "
+
+      - name: Validate shell scripts (shellcheck)
+        uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: './scripts'
+          severity: warning
+        continue-on-error: true   # Don't fail CI on style warnings
+
+      - name: Check README completeness
+        run: |
+          echo "Checking README sections..."
+          python3 -c "
+          with open('README.md') as f:
+              content = f.read()
+          sections = ['Architecture','Security Design','Deployment','Prerequisites','Cost Management']
+          for s in sections:
+              assert s in content, f'Missing README section: {s}'
+              print(f'Section found: {s}')
+          print('README check passed.')
+          "

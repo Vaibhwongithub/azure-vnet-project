@@ -1,0 +1,145 @@
+<svg viewBox="0 0 920 620" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="115%" height="115%">
+      <feDropShadow dx="2" dy="3" stdDeviation="4" flood-color="#00000022"/>
+    </filter>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#c8282a"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#107c10"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="920" height="620" fill="#f3f6fb" rx="12"/>
+
+  <!-- Title -->
+  <text x="460" y="38" text-anchor="middle" font-size="20" font-weight="700" fill="#0078d4">Azure Two-Tier VNet Architecture</text>
+  <text x="460" y="58" text-anchor="middle" font-size="12" fill="#666">vnet-prod-eastus-001  |  10.10.0.0/16  |  East US</text>
+
+  <!-- ── Azure Resource Group boundary ── -->
+  <rect x="20" y="70" width="880" height="530" rx="10" fill="none" stroke="#0078d4" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="20" y="62" width="180" height="20" rx="4" fill="#0078d4"/>
+  <text x="30" y="76" font-size="11" fill="white" font-weight="600">Resource Group: rg-vnet-project-prod</text>
+
+  <!-- ── VNet boundary ── -->
+  <rect x="40" y="95" width="840" height="490" rx="8" fill="#e8f2ff" stroke="#2b88d8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="56" y="113" font-size="11" fill="#2b88d8" font-weight="600">VNet: vnet-prod-eastus-001 (10.10.0.0/16)</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- INTERNET -->
+  <!-- ══════════════════════════════════════════ -->
+  <ellipse cx="130" cy="300" rx="72" ry="50" fill="#fff" stroke="#aaa" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="130" y="291" text-anchor="middle" font-size="28">🌐</text>
+  <text x="130" y="313" text-anchor="middle" font-size="12" font-weight="600" fill="#333">Internet</text>
+  <text x="130" y="328" text-anchor="middle" font-size="10" fill="#888">Public users</text>
+
+  <!-- HTTP arrow Internet → NSG Web -->
+  <line x1="202" y1="290" x2="278" y2="260" stroke="#107c10" stroke-width="2" marker-end="url(#arrow-green)" stroke-dasharray="0"/>
+  <rect x="198" y="257" width="72" height="16" rx="3" fill="#dff6dd"/>
+  <text x="234" y="269" text-anchor="middle" font-size="9" fill="#107c10" font-weight="600">HTTP :80 ✓</text>
+
+  <!-- BLOCKED: direct DB -->
+  <line x1="202" y1="320" x2="278" y2="390" stroke="#c8282a" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-red)"/>
+  <rect x="196" y="342" width="76" height="16" rx="3" fill="#fde7e9"/>
+  <text x="234" y="354" text-anchor="middle" font-size="9" fill="#c8282a" font-weight="600">BLOCKED ✗</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- WEB SUBNET -->
+  <!-- ══════════════════════════════════════════ -->
+  <rect x="285" y="130" width="240" height="310" rx="8" fill="#e6f4ea" stroke="#107c10" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="285" y="130" width="240" height="28" rx="8" fill="#107c10"/>
+  <text x="405" y="149" text-anchor="middle" font-size="11" fill="white" font-weight="700">snet-web-prod</text>
+  <text x="405" y="163" text-anchor="middle" font-size="10" fill="#e6f4ea">10.10.1.0/24</text>
+
+  <!-- NSG Web badge -->
+  <rect x="295" y="172" width="220" height="52" rx="6" fill="white" stroke="#107c10" stroke-width="1"/>
+  <text x="305" y="188" font-size="10" fill="#107c10" font-weight="700">🛡 NSG: nsg-web-prod-001</text>
+  <text x="305" y="202" font-size="9" fill="#333">✓ Allow HTTP :80 from Internet</text>
+  <text x="305" y="214" font-size="9" fill="#333">✓ Allow HTTPS :443 from Internet</text>
+  <text x="305" y="226" font-size="9" fill="#555">✓ Allow SSH :22 from Bastion only</text>
+
+  <!-- Web VM -->
+  <rect x="305" y="238" width="200" height="100" rx="8" fill="white" stroke="#2b88d8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="405" y="260" text-anchor="middle" font-size="22">🖥</text>
+  <text x="405" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="#0078d4">vm-web-prod-001</text>
+  <text x="405" y="296" text-anchor="middle" font-size="10" fill="#555">Ubuntu 22.04 LTS</text>
+  <text x="405" y="309" text-anchor="middle" font-size="10" fill="#555">Standard_B1s</text>
+  <text x="405" y="323" text-anchor="middle" font-size="10" fill="#888">Private IP: 10.10.1.4</text>
+
+  <!-- nginx badge -->
+  <rect x="305" y="350" width="200" height="72" rx="6" fill="#e6f4ea" stroke="#107c10" stroke-width="1"/>
+  <text x="405" y="368" text-anchor="middle" font-size="11" font-weight="700" fill="#107c10">nginx (running)</text>
+  <text x="405" y="384" text-anchor="middle" font-size="10" fill="#333">Installed via az vm run-command</text>
+  <text x="405" y="398" text-anchor="middle" font-size="10" fill="#333">Port 80 → serving HTTP</text>
+  <text x="405" y="412" text-anchor="middle" font-size="9" fill="#888">No public IP on VM</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- NSG rule arrow: web → db -->
+  <!-- ══════════════════════════════════════════ -->
+  <line x1="525" y1="285" x2="600" y2="285" stroke="#107c10" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="524" y="264" width="82" height="16" rx="3" fill="#dff6dd"/>
+  <text x="565" y="276" text-anchor="middle" font-size="9" fill="#107c10" font-weight="600">MySQL :3306 ✓</text>
+  <text x="565" y="300" text-anchor="middle" font-size="9" fill="#888">(web subnet only)</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- DB SUBNET -->
+  <!-- ══════════════════════════════════════════ -->
+  <rect x="605" y="130" width="240" height="310" rx="8" fill="#fde7e9" stroke="#c8282a" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="605" y="130" width="240" height="28" rx="8" fill="#c8282a"/>
+  <text x="725" y="149" text-anchor="middle" font-size="11" fill="white" font-weight="700">snet-db-prod</text>
+  <text x="725" y="163" text-anchor="middle" font-size="10" fill="#fde7e9">10.10.2.0/24</text>
+
+  <!-- NSG DB badge -->
+  <rect x="615" y="172" width="220" height="52" rx="6" fill="white" stroke="#c8282a" stroke-width="1"/>
+  <text x="625" y="188" font-size="10" fill="#c8282a" font-weight="700">🛡 NSG: nsg-db-prod-001</text>
+  <text x="625" y="202" font-size="9" fill="#333">✓ Allow MySQL :3306 from 10.10.1.0/24</text>
+  <text x="625" y="214" font-size="9" fill="#333">✓ Allow SSH :22 from Bastion only</text>
+  <text x="625" y="226" font-size="9" fill="#c8282a">✗ Deny ALL other inbound (priority 4000)</text>
+
+  <!-- DB VM -->
+  <rect x="625" y="238" width="200" height="100" rx="8" fill="white" stroke="#2b88d8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="725" y="260" text-anchor="middle" font-size="22">🗄</text>
+  <text x="725" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="#0078d4">vm-db-prod-001</text>
+  <text x="725" y="296" text-anchor="middle" font-size="10" fill="#555">Ubuntu 22.04 LTS</text>
+  <text x="725" y="309" text-anchor="middle" font-size="10" fill="#555">Standard_B1s</text>
+  <text x="725" y="323" text-anchor="middle" font-size="10" fill="#888">Private IP: 10.10.2.4</text>
+
+  <!-- DB isolation badge -->
+  <rect x="625" y="350" width="200" height="72" rx="6" fill="#fde7e9" stroke="#c8282a" stroke-width="1"/>
+  <text x="725" y="368" text-anchor="middle" font-size="11" font-weight="700" fill="#c8282a">Fully Isolated</text>
+  <text x="725" y="384" text-anchor="middle" font-size="10" fill="#333">Not reachable from internet</text>
+  <text x="725" y="398" text-anchor="middle" font-size="10" fill="#333">Port 3306 from web only</text>
+  <text x="725" y="412" text-anchor="middle" font-size="9" fill="#888">No public IP on VM</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- BASTION SUBNET -->
+  <!-- ══════════════════════════════════════════ -->
+  <rect x="90" y="490" width="740" height="85" rx="8" fill="#fff4ce" stroke="#ca5010" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="90" y="490" width="740" height="24" rx="8" fill="#ca5010"/>
+  <text x="460" y="507" text-anchor="middle" font-size="11" fill="white" font-weight="700">AzureBastionSubnet  |  10.10.255.0/27  |  bastion-prod-eastus-001</text>
+
+  <!-- Bastion icon+text -->
+  <text x="460" y="540" text-anchor="middle" font-size="20">🔒</text>
+  <text x="460" y="558" text-anchor="middle" font-size="11" font-weight="600" fill="#ca5010">Azure Bastion — Secure browser-based SSH. No public IPs on VMs.</text>
+  <text x="460" y="570" text-anchor="middle" font-size="10" fill="#555">pip-bastion-prod-001 (Standard, Static)  |  SKU: Basic</text>
+
+  <!-- Bastion arrows to VMs -->
+  <line x1="405" y1="490" x2="405" y2="338" stroke="#ca5010" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow)"/>
+  <line x1="725" y1="490" x2="725" y2="338" stroke="#ca5010" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow)"/>
+  <text x="390" y="420" text-anchor="middle" font-size="9" fill="#ca5010" transform="rotate(-90,390,420)">SSH via Bastion</text>
+  <text x="710" y="420" text-anchor="middle" font-size="9" fill="#ca5010" transform="rotate(-90,710,420)">SSH via Bastion</text>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- Legend -->
+  <!-- ══════════════════════════════════════════ -->
+  <rect x="40" y="455" width="230" height="28" rx="5" fill="white" stroke="#ddd" stroke-width="1"/>
+  <line x1="52" y1="469" x2="72" y2="469" stroke="#107c10" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="78" y="473" font-size="10" fill="#333">Allowed traffic</text>
+  <line x1="140" y1="469" x2="160" y2="469" stroke="#c8282a" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arrow-red)"/>
+  <text x="166" y="473" font-size="10" fill="#333">Blocked traffic</text>
+</svg>

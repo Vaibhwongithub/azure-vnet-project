@@ -1,0 +1,413 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+
+  "metadata": {
+    "description": "Two-tier Azure VNet: web subnet + DB subnet with NSG isolation, Azure Bastion, and two Ubuntu VMs.",
+    "author": "Your Name",
+    "project": "azure-vnet-two-tier"
+  },
+
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": { "description": "Azure region for all resources" }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureuser",
+      "metadata": { "description": "Admin username for both VMs" }
+    },
+    "adminPublicKey": {
+      "type": "securestring",
+      "metadata": { "description": "SSH public key for VM authentication" }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_B1s",
+      "allowedValues": ["Standard_B1s", "Standard_B2s", "Standard_D2s_v3"],
+      "metadata": { "description": "VM size for both VMs" }
+    }
+  },
+
+  "variables": {
+    "vnetName":           "vnet-prod-eastus-001",
+    "vnetCidr":           "10.10.0.0/16",
+    "webSubnetName":      "snet-web-prod",
+    "webSubnetCidr":      "10.10.1.0/24",
+    "dbSubnetName":       "snet-db-prod",
+    "dbSubnetCidr":       "10.10.2.0/24",
+    "bastionSubnetCidr":  "10.10.255.0/27",
+    "nsgWebName":         "nsg-web-prod-001",
+    "nsgDbName":          "nsg-db-prod-001",
+    "bastionName":        "bastion-prod-eastus-001",
+    "bastionPipName":     "pip-bastion-prod-001",
+    "webVmName":          "vm-web-prod-001",
+    "dbVmName":           "vm-db-prod-001",
+    "webNicName":         "nic-web-prod-001",
+    "dbNicName":          "nic-db-prod-001",
+    "webOsDiskName":      "osdisk-web-prod-001",
+    "dbOsDiskName":       "osdisk-db-prod-001",
+    "ubuntuImage": {
+      "publisher": "Canonical",
+      "offer":     "0001-com-ubuntu-server-jammy",
+      "sku":       "22_04-lts-gen2",
+      "version":   "latest"
+    },
+    "nginxCloudInit": "[base64('#!/bin/bash\napt-get update -y\napt-get install -y nginx\nsystemctl enable nginx\nsystemctl start nginx\n')]"
+  },
+
+  "resources": [
+
+    // ── NSG: Web Tier ─────────────────────────────────────────────
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('nsgWebName')]",
+      "location": "[parameters('location')]",
+      "tags": { "Tier": "web", "Project": "vnet-two-tier" },
+      "properties": {
+        "securityRules": [
+          {
+            "name": "Allow-HTTP-Inbound",
+            "properties": {
+              "priority": 100, "direction": "Inbound", "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "Internet",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('webSubnetCidr')]",
+              "destinationPortRange": "80",
+              "description": "Allow HTTP from internet to web tier"
+            }
+          },
+          {
+            "name": "Allow-HTTPS-Inbound",
+            "properties": {
+              "priority": 110, "direction": "Inbound", "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "Internet",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('webSubnetCidr')]",
+              "destinationPortRange": "443",
+              "description": "Allow HTTPS from internet to web tier"
+            }
+          },
+          {
+            "name": "Allow-Bastion-SSH",
+            "properties": {
+              "priority": 120, "direction": "Inbound", "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "[variables('bastionSubnetCidr')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('webSubnetCidr')]",
+              "destinationPortRange": "22",
+              "description": "Allow SSH from Azure Bastion subnet only - no public SSH"
+            }
+          },
+          {
+            "name": "Deny-All-Inbound",
+            "properties": {
+              "priority": 4000, "direction": "Inbound", "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "*",
+              "description": "Explicit deny-all - defense in depth"
+            }
+          }
+        ]
+      }
+    },
+
+    // ── NSG: DB Tier ──────────────────────────────────────────────
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('nsgDbName')]",
+      "location": "[parameters('location')]",
+      "tags": { "Tier": "database", "Project": "vnet-two-tier" },
+      "properties": {
+        "securityRules": [
+          {
+            "name": "Allow-MySQL-From-Web",
+            "properties": {
+              "priority": 100, "direction": "Inbound", "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "[variables('webSubnetCidr')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('dbSubnetCidr')]",
+              "destinationPortRange": "3306",
+              "description": "Allow MySQL ONLY from web tier subnet - DB never exposed to internet"
+            }
+          },
+          {
+            "name": "Allow-Bastion-SSH",
+            "properties": {
+              "priority": 110, "direction": "Inbound", "access": "Allow",
+              "protocol": "Tcp",
+              "sourceAddressPrefix": "[variables('bastionSubnetCidr')]",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "[variables('dbSubnetCidr')]",
+              "destinationPortRange": "22",
+              "description": "Allow SSH from Azure Bastion subnet only"
+            }
+          },
+          {
+            "name": "Deny-All-Inbound",
+            "properties": {
+              "priority": 4000, "direction": "Inbound", "access": "Deny",
+              "protocol": "*",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "*",
+              "description": "Explicit deny-all - DB tier is fully isolated from internet"
+            }
+          }
+        ]
+      }
+    },
+
+    // ── Virtual Network + Subnets ─────────────────────────────────
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('vnetName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgWebName'))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgDbName'))]"
+      ],
+      "tags": { "Project": "vnet-two-tier" },
+      "properties": {
+        "addressSpace": { "addressPrefixes": ["[variables('vnetCidr')]"] },
+        "subnets": [
+          {
+            "name": "[variables('webSubnetName')]",
+            "properties": {
+              "addressPrefix": "[variables('webSubnetCidr')]",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgWebName'))]"
+              }
+            }
+          },
+          {
+            "name": "[variables('dbSubnetName')]",
+            "properties": {
+              "addressPrefix": "[variables('dbSubnetCidr')]",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgDbName'))]"
+              }
+            }
+          },
+          {
+            "name": "AzureBastionSubnet",
+            "properties": {
+              "addressPrefix": "[variables('bastionSubnetCidr')]"
+            }
+          }
+        ]
+      }
+    },
+
+    // ── Bastion Public IP ─────────────────────────────────────────
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('bastionPipName')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "Standard" },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "dnsSettings": {
+          "domainNameLabel": "[concat('bastion-', uniqueString(resourceGroup().id))]"
+        }
+      }
+    },
+
+    // ── Azure Bastion ─────────────────────────────────────────────
+    {
+      "type": "Microsoft.Network/bastionHosts",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('bastionName')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "Basic" },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]",
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('bastionPipName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), 'AzureBastionSubnet')]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('bastionPipName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    // ── NIC: Web VM (no public IP) ────────────────────────────────
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('webNicName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), variables('webSubnetName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    // ── NIC: DB VM (no public IP) ─────────────────────────────────
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-04-01",
+      "name": "[variables('dbNicName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), variables('dbSubnetName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+
+    // ── Web VM ────────────────────────────────────────────────────
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-03-01",
+      "name": "[variables('webVmName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('webNicName'))]"
+      ],
+      "tags": { "Tier": "web", "Project": "vnet-two-tier" },
+      "properties": {
+        "hardwareProfile": { "vmSize": "[parameters('vmSize')]" },
+        "storageProfile": {
+          "imageReference": "[variables('ubuntuImage')]",
+          "osDisk": {
+            "name": "[variables('webOsDiskName')]",
+            "createOption": "FromImage",
+            "managedDisk": { "storageAccountType": "StandardSSD_LRS" }
+          }
+        },
+        "osProfile": {
+          "computerName": "[variables('webVmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "customData": "[variables('nginxCloudInit')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+                  "keyData": "[parameters('adminPublicKey')]"
+                }
+              ]
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            { "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('webNicName'))]" }
+          ]
+        }
+      }
+    },
+
+    // ── DB VM ─────────────────────────────────────────────────────
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-03-01",
+      "name": "[variables('dbVmName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('dbNicName'))]"
+      ],
+      "tags": { "Tier": "database", "Project": "vnet-two-tier" },
+      "properties": {
+        "hardwareProfile": { "vmSize": "[parameters('vmSize')]" },
+        "storageProfile": {
+          "imageReference": "[variables('ubuntuImage')]",
+          "osDisk": {
+            "name": "[variables('dbOsDiskName')]",
+            "createOption": "FromImage",
+            "managedDisk": { "storageAccountType": "StandardSSD_LRS" }
+          }
+        },
+        "osProfile": {
+          "computerName": "[variables('dbVmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+                  "keyData": "[parameters('adminPublicKey')]"
+                }
+              ]
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            { "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('dbNicName'))]" }
+          ]
+        }
+      }
+    }
+
+  ],
+
+  "outputs": {
+    "webVmPrivateIp": {
+      "type": "string",
+      "value": "[reference(variables('webNicName')).ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "dbVmPrivateIp": {
+      "type": "string",
+      "value": "[reference(variables('dbNicName')).ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "bastionName": {
+      "type": "string",
+      "value": "[variables('bastionName')]"
+    },
+    "deploymentNote": {
+      "type": "string",
+      "value": "No public IPs on VMs. Use Azure Bastion to SSH. Web VM accessible via HTTP on port 80."
+    }
+  }
+}
